@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Analizador de Transacciones</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@300;400;500;600&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:         #0d1117;
+    --surface:    #161b22;
+    --border:     #21262d;
+    --border-hl:  #30363d;
+    --text:       #e6edf3;
+    --text-muted: #7d8590;
+    --text-dim:   #484f58;
+    --accent:     #58a6ff;
+    --accent-dim: #1f3a5f;
+    --ok:         #3fb950;
+    --ok-dim:     #1a3d21;
+    --warn:       #d29922;
+    --warn-dim:   #2d2010;
+    --error:      #f85149;
+    --error-dim:  #3d1210;
+    --mono:       'IBM Plex Mono', monospace;
+    --sans:       'Inter', system-ui, sans-serif;
+    --r:          6px;
+    --r-lg:       10px;
+  }
+
+  html { font-size: 14px; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── Header ── */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 18px 32px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: var(--surface);
+  }
+  .logo {
+    width: 32px; height: 32px;
+    background: var(--accent-dim);
+    border: 1px solid var(--accent);
+    border-radius: var(--r);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono);
+    font-size: 16px; color: var(--accent);
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+  header h1 { font-size: 15px; font-weight: 600; letter-spacing: -.2px; }
+  header p  { font-size: 12px; color: var(--text-muted); margin-top: 1px; }
+
+  /* ── Main layout ── */
+  main {
+    flex: 1;
+    padding: 32px;
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    gap: 24px;
+    align-items: start;
+    max-width: 1400px;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    overflow: hidden;
+  }
+  .card-header {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card-header h2 {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .8px;
+    color: var(--text-muted);
+  }
+  .card-body { padding: 18px; }
+
+  /* ── Drop zone ── */
+  .drop-zone {
+    border: 2px dashed var(--border-hl);
+    border-radius: var(--r-lg);
+    padding: 40px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .2s, background .2s;
+    position: relative;
+  }
+  .drop-zone:hover, .drop-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(88,166,255,.04);
+  }
+  .drop-zone input[type=file] {
+    position: absolute; inset: 0;
+    opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .drop-icon {
+    font-size: 32px; margin-bottom: 12px;
+    display: block;
+  }
+  .drop-zone p { font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+  .drop-zone strong { color: var(--accent); }
+
+  /* ── Params ── */
+  .param-group { margin-top: 20px; }
+  .param-group label {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .6px;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+  .param-group input[type=number] {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border-hl);
+    border-radius: var(--r);
+    padding: 7px 10px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    outline: none;
+    transition: border-color .15s;
+  }
+  .param-group input:focus { border-color: var(--accent); }
+
+  /* ── Button ── */
+  .btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 9px 18px;
+    border-radius: var(--r);
+    font-size: 13px; font-weight: 500;
+    cursor: pointer; border: none;
+    transition: opacity .15s, transform .1s;
+    font-family: var(--sans);
+  }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+  .btn-primary { background: var(--accent); color: #0d1117; }
+  .btn-success { background: var(--ok); color: #0d1117; }
+  .btn-ghost {
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid var(--border-hl);
+  }
+  .btn-ghost:hover { color: var(--text); border-color: var(--text-muted); }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+
+  /* ── Stats row ── */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    overflow: hidden;
+    margin-bottom: 18px;
+  }
+  .stat {
+    background: var(--surface);
+    padding: 14px 16px;
+    text-align: center;
+  }
+  .stat-val {
+    font-family: var(--mono);
+    font-size: 22px;
+    font-weight: 500;
+    display: block;
+  }
+  .stat-val.green  { color: var(--ok); }
+  .stat-val.yellow { color: var(--warn); }
+  .stat-val.red    { color: var(--error); }
+  .stat-val.blue   { color: var(--accent); }
+  .stat-label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: .5px; margin-top: 2px; }
+
+  /* ── Issue list ── */
+  .issue-list { display: flex; flex-direction: column; gap: 8px; }
+  .issue-item {
+    border-radius: var(--r);
+    border: 1px solid;
+    padding: 10px 14px;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .issue-item.warn  { border-color: var(--warn); background: var(--warn-dim); }
+  .issue-item.error { border-color: var(--error); background: var(--error-dim); }
+  .issue-item.ok    { border-color: var(--ok); background: var(--ok-dim); }
+  .issue-title { font-weight: 600; margin-bottom: 2px; }
+  .issue-meta  { font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
+  .issue-fix   { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.07); font-size: 11px; color: var(--text-muted); }
+
+  /* ── Preview table ── */
+  .table-wrapper {
+    overflow-x: auto;
+    max-height: 520px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    position: sticky; top: 0;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border-hl);
+    padding: 7px 10px;
+    text-align: left;
+    color: var(--text-muted);
+    font-weight: 500;
+    white-space: nowrap;
+    z-index: 2;
+  }
+  td {
+    padding: 5px 10px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    white-space: nowrap;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  tr.fixed  td { background: rgba(63,185,80,.07); }
+  tr.broken td { background: rgba(248,81,73,.07); }
+  tr:hover td  { background: rgba(255,255,255,.03); }
+  tr.fixed:hover td  { background: rgba(63,185,80,.12); }
+
+  .badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+  }
+  .badge-fixed  { background: var(--ok-dim); color: var(--ok); border: 1px solid var(--ok); }
+  .badge-ok     { background: transparent; color: var(--text-dim); }
+
+  /* ── Tabs ── */
+  .tabs { display: flex; gap: 2px; margin-bottom: 16px; }
+  .tab {
+    padding: 6px 14px;
+    border-radius: var(--r);
+    font-size: 12px; font-weight: 500;
+    cursor: pointer; border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--sans);
+    transition: background .15s, color .15s;
+  }
+  .tab.active { background: var(--accent-dim); color: var(--accent); }
+  .tab:hover:not(.active) { background: var(--border); color: var(--text); }
+
+  /* ── Empty state ── */
+  .empty {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-dim);
+  }
+  .empty-icon { font-size: 40px; display: block; margin-bottom: 12px; }
+  .empty p { font-size: 13px; line-height: 1.6; }
+
+  /* ── File loaded indicator ── */
+  .file-loaded {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--ok-dim);
+    border: 1px solid var(--ok);
+    border-radius: var(--r);
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    font-size: 12px;
+  }
+  .file-loaded .fname { font-family: var(--mono); font-weight: 500; color: var(--ok); }
+  .file-loaded .fsize { color: var(--text-muted); margin-left: auto; }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border-hl); border-radius: 3px; }
+
+  /* ── Separator ── */
+  .sep { color: var(--text-dim); font-family: var(--mono); font-size: 11px; }
+
+  .hidden { display: none !important; }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; padding: 16px; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">⌥</div>
+  <div>
+    <h1>Analizador de Transacciones</h1>
+    <p>Detección y corrección de saltos de línea e incoherencias en archivos TXT</p>
+  </div>
+</header>
+
+<main>
+  <!-- ── Panel izquierdo ── -->
+  <div style="display:flex; flex-direction:column; gap:16px;">
+
+    <div class="card">
+      <div class="card-header">
+        <h2>📂 Archivo</h2>
+      </div>
+      <div class="card-body">
+        <div id="fileLoaded" class="file-loaded hidden">
+          <span>✓</span>
+          <span class="fname" id="fileName">—</span>
+          <span class="fsize" id="fileSize">—</span>
+        </div>
+        <div class="drop-zone" id="dropZone">
+          <input type="file" id="fileInput" accept=".txt">
+          <span class="drop-icon">📄</span>
+          <p>Arrastrá el archivo acá<br>o <strong>hacé clic para seleccionarlo</strong></p>
+          <p style="margin-top:8px; font-size:11px;">Solo archivos .txt con datos delimitados por |</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>⚙️ Configuración</h2>
+      </div>
+      <div class="card-body">
+        <div class="param-group">
+          <label>Columnas esperadas por fila</label>
+          <input type="number" id="expectedCols" value="26" min="1" max="200">
+        </div>
+        <div class="param-group">
+          <label>Delimitador (carácter)</label>
+          <input type="text" id="delimiter" value="|" maxlength="3" style="width:80px;">
+        </div>
+        <div class="param-group">
+          <label>Filas de encabezado</label>
+          <input type="number" id="headerRows" value="2" min="0" max="10">
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="analyzeBtn" disabled>
+            🔍 Analizar
+          </button>
+          <button class="btn btn-ghost" id="resetBtn">
+            ↺ Limpiar
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Resumen de problemas -->
+    <div class="card" id="issueCard" style="display:none;">
+      <div class="card-header">
+        <h2>🩺 Diagnóstico</h2>
+      </div>
+      <div class="card-body">
+        <div class="issue-list" id="issueList"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── Panel derecho ── -->
+  <div class="card" style="min-width:0;">
+    <div class="card-header" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
+      <h2 id="panelTitle">📊 Resultados</h2>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;" id="actionRow">
+        <button class="btn btn-success hidden" id="downloadBtn">
+          ⬇ Descargar TXT corregido
+        </button>
+      </div>
+    </div>
+
+    <div class="card-body">
+      <!-- Stats -->
+      <div id="statsBar" class="hidden">
+        <div class="stats">
+          <div class="stat"><span class="stat-val blue" id="sTotalRows">—</span><div class="stat-label">Filas totales</div></div>
+          <div class="stat"><span class="stat-val green" id="sOkRows">—</span><div class="stat-label">Correctas</div></div>
+          <div class="stat"><span class="stat-val yellow" id="sFixedRows">—</span><div class="stat-label">Corregidas</div></div>
+          <div class="stat"><span class="stat-val red" id="sErrRows">—</span><div class="stat-label">Sin resolver</div></div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs">
+          <button class="tab active" data-tab="preview">Vista previa</button>
+          <button class="tab" data-tab="only-fixed">Solo corregidas</button>
+          <button class="tab" data-tab="only-errors">Solo errores</button>
+        </div>
+      </div>
+
+      <!-- Empty state -->
+      <div class="empty" id="emptyState">
+        <span class="empty-icon">🔎</span>
+        <p>Subí un archivo .txt y presioná <strong>Analizar</strong><br>para detectar y corregir problemas.</p>
+      </div>
+
+      <!-- Table -->
+      <div id="tableContainer" class="hidden">
+        <div class="table-wrapper">
+          <table id="previewTable">
+            <thead id="tableHead"></thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  /* ── State ── */
+  let rawText = '';
+  let fileName = '';
+  let analysisResult = null;
+  let currentTab = 'preview';
+
+  /* ── DOM refs ── */
+  const fileInput    = document.getElementById('fileInput');
+  const dropZone     = document.getElementById('dropZone');
+  const fileLoaded   = document.getElementById('fileLoaded');
+  const fileNameEl   = document.getElementById('fileName');
+  const fileSizeEl   = document.getElementById('fileSize');
+  const analyzeBtn   = document.getElementById('analyzeBtn');
+  const resetBtn     = document.getElementById('resetBtn');
+  const downloadBtn  = document.getElementById('downloadBtn');
+  const issueCard    = document.getElementById('issueCard');
+  const issueList    = document.getElementById('issueList');
+  const statsBar     = document.getElementById('statsBar');
+  const emptyState   = document.getElementById('emptyState');
+  const tableContainer = document.getElementById('tableContainer');
+  const tableHead    = document.getElementById('tableHead');
+  const tableBody    = document.getElementById('tableBody');
+  const sTotalRows   = document.getElementById('sTotalRows');
+  const sOkRows      = document.getElementById('sOkRows');
+  const sFixedRows   = document.getElementById('sFixedRows');
+  const sErrRows     = document.getElementById('sErrRows');
+
+  /* ── File loading ── */
+  function loadFile(file) {
+    if (!file || !file.name.toLowerCase().endsWith('.txt')) {
+      alert('Por favor seleccioná un archivo .txt');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = e => {
+      rawText = e.target.result;
+      fileName = file.name;
+      fileNameEl.textContent = file.name;
+      fileSizeEl.textContent = formatBytes(file.size);
+      fileLoaded.classList.remove('hidden');
+      dropZone.style.display = 'none';
+      analyzeBtn.disabled = false;
+      resetAnalysis();
+    };
+    reader.readAsText(file, 'UTF-8');
+  }
+
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) loadFile(fileInput.files[0]); });
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault(); dropZone.classList.remove('drag-over');
+    if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+  });
+
+  /* ── Reset ── */
+  resetBtn.addEventListener('click', () => {
+    rawText = ''; fileName = '';
+    fileInput.value = '';
+    fileLoaded.classList.add('hidden');
+    dropZone.style.display = '';
+    analyzeBtn.disabled = true;
+    resetAnalysis();
+  });
+
+  function resetAnalysis() {
+    analysisResult = null;
+    issueCard.style.display = 'none';
+    statsBar.classList.add('hidden');
+    tableContainer.classList.add('hidden');
+    emptyState.classList.remove('hidden');
+    downloadBtn.classList.add('hidden');
+  }
+
+  /* ── Tabs ── */
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      currentTab = tab.dataset.tab;
+      if (analysisResult) renderTable();
+    });
+  });
+
+  /* ── Analyze ── */
+  analyzeBtn.addEventListener('click', () => {
+    const delim    = document.getElementById('delimiter').value || '|';
+    const expected = parseInt(document.getElementById('expectedCols').value) || 26;
+    const hdrRows  = parseInt(document.getElementById('headerRows').value) || 0;
+    analysisResult = analyzeText(rawText, delim, expected, hdrRows);
+    renderResults();
+  });
+
+  /* ─────────────────────────────────────────────
+     CORE ANALYSIS
+  ───────────────────────────────────────────── */
+  function analyzeText(text, delim, expected, hdrRows) {
+    // Normalize line endings
+    const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+
+    const issues = [];
+
+    /* Step 1: Join header rows if split (first hdrRows physical lines → 1 logical header) */
+    let headerLine = '';
+    let bodyStart  = 0;
+
+    if (hdrRows > 0) {
+      // Collect header physical lines, join them
+      const headerParts = lines.slice(0, hdrRows);
+      headerLine = headerParts.join('');
+      bodyStart  = hdrRows;
+
+      // Check if header was split
+      if (hdrRows > 1) {
+        const colsInFirstPart = headerParts[0].split(delim).length;
+        if (colsInFirstPart < expected) {
+          issues.push({
+            type: 'warn',
+            title: `Encabezado partido en ${hdrRows} líneas`,
+            detail: `Las ${hdrRows} líneas del encabezado fueron unidas → 1 fila de ${headerLine.split(delim).length} columnas`,
+            lineRef: `Líneas 1–${hdrRows}`,
+          });
+        }
+      }
+    }
+
+    const bodyLines = lines.slice(bodyStart);
+
+    /* Step 2: Merge broken data rows */
+    const logicalRows = []; // { original: [physLines], merged: string, status, fixNote }
+
+    let i = 0;
+    while (i < bodyLines.length) {
+      const line = bodyLines[i];
+
+      // Skip completely empty lines at end
+      if (line.trim() === '' && i === bodyLines.length - 1) { i++; continue; }
+
+      const cols = line.split(delim).length;
+
+      if (cols === expected) {
+        logicalRows.push({ origLines: [line], merged: line, status: 'ok' });
+        i++;
+      } else if (cols < expected) {
+        // Try to merge with subsequent lines
+        let accumulated = line;
+        let usedLines = [line];
+        let j = i + 1;
+        let fixed = false;
+
+        while (j < bodyLines.length) {
+          const next = bodyLines[j];
+          const candidate = accumulated + next;
+          const candidateCols = candidate.split(delim).length;
+
+          if (candidateCols === expected) {
+            accumulated = candidate;
+            usedLines.push(next);
+            fixed = true;
+            break;
+          } else if (candidateCols < expected) {
+            accumulated += next;
+            usedLines.push(next);
+            j++;
+          } else {
+            // Over-merged — stop
+            break;
+          }
+        }
+
+        if (fixed) {
+          const physNums = usedLines.map((_, k) => bodyStart + i + k + 1);
+          logicalRows.push({
+            origLines: usedLines,
+            merged: accumulated,
+            status: 'fixed',
+            fixNote: `Unidas ${usedLines.length} líneas físicas (líneas ${physNums[0]}–${physNums[physNums.length-1]})`,
+          });
+          i += usedLines.length;
+        } else {
+          // Could not fix
+          logicalRows.push({
+            origLines: [line],
+            merged: line,
+            status: 'error',
+            fixNote: `Solo tiene ${cols} de ${expected} columnas — no fue posible completar`,
+          });
+          i++;
+        }
+      } else {
+        // More columns than expected
+        logicalRows.push({
+          origLines: [line],
+          merged: line,
+          status: 'error',
+          fixNote: `Tiene ${cols} columnas (esperado ${expected}) — revisar manualmente`,
+        });
+        i++;
+      }
+    }
+
+    /* Step 3: Summarise issues */
+    const fixed  = logicalRows.filter(r => r.status === 'fixed');
+    const errors = logicalRows.filter(r => r.status === 'error');
+    const ok     = logicalRows.filter(r => r.status === 'ok');
+
+    fixed.forEach(r => issues.push({
+      type: 'warn',
+      title: '↩ Salto de línea detectado y corregido',
+      detail: r.fixNote,
+      lineRef: r.origLines[0].substring(0, 60) + '…',
+    }));
+
+    errors.forEach(r => issues.push({
+      type: 'error',
+      title: '✕ Fila con problema irresolvible',
+      detail: r.fixNote,
+      lineRef: r.origLines[0].substring(0, 60) + '…',
+    }));
+
+    if (fixed.length === 0 && errors.length === 0) {
+      issues.push({ type: 'ok', title: '✓ Archivo sin problemas detectados', detail: `Todas las ${ok.length} filas tienen ${expected} columnas.` });
+    }
+
+    /* Step 4: Build corrected output */
+    const outputLines = [];
+    if (headerLine) outputLines.push(headerLine);
+    logicalRows.forEach(r => outputLines.push(r.merged));
+    const correctedText = outputLines.join('\n');
+
+    /* Step 5: Build column headers for preview */
+    let colHeaders = [];
+    if (headerLine) {
+      colHeaders = headerLine.split(delim);
+    } else {
+      for (let c = 0; c < expected; c++) colHeaders.push(`Col ${c + 1}`);
+    }
+
+    return {
+      logicalRows,
+      issues,
+      correctedText,
+      colHeaders,
+      expected,
+      delim,
+      stats: {
+        total:  logicalRows.length,
+        ok:     ok.length,
+        fixed:  fixed.length,
+        errors: errors.length,
+      }
+    };
+  }
+
+  /* ── Render results ── */
+  function renderResults() {
+    const r = analysisResult;
+
+    // Issues panel
+    issueCard.style.display = '';
+    issueList.innerHTML = r.issues.map(iss => `
+      <div class="issue-item ${iss.type}">
+        <div class="issue-title">${iss.title}</div>
+        <div class="issue-meta">${iss.detail}</div>
+        ${iss.lineRef ? `<div class="issue-fix">${iss.lineRef}</div>` : ''}
+      </div>
+    `).join('');
+
+    // Stats
+    sTotalRows.textContent = r.stats.total;
+    sOkRows.textContent    = r.stats.ok;
+    sFixedRows.textContent = r.stats.fixed;
+    sErrRows.textContent   = r.stats.errors;
+
+    statsBar.classList.remove('hidden');
+    emptyState.classList.add('hidden');
+    tableContainer.classList.remove('hidden');
+
+    if (r.stats.fixed > 0 || r.stats.errors === 0) {
+      downloadBtn.classList.remove('hidden');
+    }
+
+    renderTable();
+  }
+
+  function renderTable() {
+    const r = analysisResult;
+    let rows = r.logicalRows;
+
+    if (currentTab === 'only-fixed')  rows = rows.filter(r => r.status === 'fixed');
+    if (currentTab === 'only-errors') rows = rows.filter(r => r.status === 'error');
+
+    // Header
+    tableHead.innerHTML = `<tr>
+      <th style="width:60px;">#</th>
+      <th style="width:70px;">Estado</th>
+      ${r.colHeaders.map(h => `<th title="${h}">${h}</th>`).join('')}
+    </tr>`;
+
+    // Body
+    const delim = r.delim;
+    tableBody.innerHTML = rows.map((row, i) => {
+      const cells = row.merged.split(delim);
+      const cls   = row.status === 'fixed' ? 'fixed' : row.status === 'error' ? 'broken' : '';
+      const badge = row.status === 'fixed'
+        ? `<span class="badge badge-fixed">corregida</span>`
+        : row.status === 'error'
+          ? `<span class="badge" style="background:var(--error-dim);color:var(--error);border:1px solid var(--error);">error</span>`
+          : `<span class="badge badge-ok">ok</span>`;
+      const cellsHtml = cells.map(c => `<td title="${escHtml(c)}">${escHtml(c)}</td>`).join('');
+      return `<tr class="${cls}"><td>${i + 1}</td><td>${badge}</td>${cellsHtml}</tr>`;
+    }).join('');
+  }
+
+  /* ── Download ── */
+  downloadBtn.addEventListener('click', () => {
+    if (!analysisResult) return;
+    const blob = new Blob([analysisResult.correctedText], { type: 'text/plain;charset=utf-8' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = fileName.replace('.txt', '_corregido.txt');
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  /* ── Helpers ── */
+  function formatBytes(b) {
+    if (b < 1024)      return b + ' B';
+    if (b < 1048576)   return (b / 1024).toFixed(1) + ' KB';
+    return (b / 1048576).toFixed(1) + ' MB';
+  }
+  function escHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+})();
+</script>
+</body>
+</html>
